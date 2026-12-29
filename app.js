@@ -21,15 +21,22 @@ function drink(r={}){
 function mascot(){
  return '<div class="art" aria-hidden="true"><img src="mascote.svg" alt=""></div>'
 }
+const cups=()=>{const v=String(prefs().cups||'').split(/\D+/).map(Number).filter(n=>n>0&&n<=5000).slice(0,3);return v.length===3?v:[200,300,500]}
+const waterOn=d=>sum(onDay(d).filter(water),'ml')
+let level=0
+function weekStrip(){
+ const end=sel>shift(day,-7)?day:sel, goal=+prefs().goal||2000
+ return '<div class="week">'+[...Array(7)].map((_,i)=>{const d=shift(end,i-6),p=Math.min(100,Math.round(waterOn(d)/goal*100));return '<button data-a="go:'+d+'" class="'+(d===sel?'on':'')+(p>=100?' full':'')+'" aria-label="'+br(d)+', '+p+'% da meta"><small>'+'DSTQQSS'[new Date(d+'T12:00').getDay()]+'</small><span class="vial"><i style="height:'+p+'%"></i></span><small>'+d.slice(8)+'</small></button>'}).join('')+'</div>'
+}
 function hydration(){
- const list=onDay(sel).filter(water), total=sum(list,'ml'), goal=prefs().goal, pct=goal?Math.min(100,Math.round(total/goal*100)):0, n=streak(+goal)
- const week=[...Array(7)].map((_,i)=>sum(onDay(shift(day,-i)).filter(water),'ml')).filter(Boolean)
- return dayNav()+'<section class="sea water">'+mascot()+'<header><b>'+icon('droplet')+' Água de '+dayName(sel)+'</b>'+btn('goal',icon('target')+(goal?'Meta '+goal+' ml':'Definir meta'))+'</header><div class="amount">'+total.toLocaleString('pt-BR')+' <small>ml</small></div><div class="track"><div style="width:'+pct+'%"></div></div>'+(goal?pct+'% da meta · '+(total>=goal?'Meta atingida':(goal-total)+' ml restantes'):'Defina uma meta para acompanhar')+'</section>'
- +(n||week.length?'<div class="facts">'+(goal?'<section><b>'+n+'</b><small>'+(n===1?'dia seguido':'dias seguidos')+' na meta</small></section>':'')+'<section><b>'+Math.round(sum(week.map(ml=>({ml})),'ml')/(week.length||1))+' ml</b><small>média por dia (7 dias)</small></section></div>':'')
- +'<h2>Adicionar água</h2><div class="quick">'+[200,300,500].map(v=>btn('water:'+v,icon('glass-water')+'+'+v+' ml')).join('')+btn('drink',icon('sliders-horizontal')+'Outro')+'</div><h2>Histórico de '+dayName(sel)+'</h2>'+historyList(list)
+ const list=onDay(sel).filter(water), total=sum(list,'ml'), goal=+prefs().goal, pct=goal?Math.round(total/goal*100):0, n=streak(goal)
+ const fill=Math.min(100,goal?pct:Math.round(total/20))
+ const line=!goal?'Defina uma meta para encher a garrafa.':total>=goal?'Meta batida. Mandou bem!':'Faltam '+(goal-total).toLocaleString('pt-BR')+' ml'+(sel===day?' hoje.':'.')
+ return dayNav()+weekStrip()+'<section class="hero"><div><div class="amount">'+total.toLocaleString('pt-BR')+'<small> ml</small></div><p>'+line+'</p>'+btn('goal',icon('target')+(goal?pct+'% de '+goal+' ml':'Definir meta'),'chip')+(n>1?'<p class="fire">'+n+' dias seguidos na meta</p>':'')+'</div><div class="bottle" aria-hidden="true"><div class="liquid" style="height:'+level+'%" data-to="'+fill+'"><img src="mascote.svg" alt=""></div></div></section>'
+ +'<div class="quick">'+cups().map(v=>btn('water:'+v,icon('glass-water')+'+'+v+' ml')).join('')+btn('drink',icon('sliders-horizontal')+'Outro')+'</div>'+btn('cups','Mudar tamanhos dos copos','link')+'<h2>Goles de '+dayName(sel)+'</h2>'+historyList(list)
 }
 function historyList(list){
- return list.map(r=>btn('edit:'+r.id,icon(water(r)?'droplet':r.fast?'hamburger':'utensils')+'<span>'+esc(water(r)?r.ml+' ml':r.name)+'<small>'+r.at.slice(11,16)+esc(water(r)?'':' · '+r.type+(r.place?' · '+r.place:''))+'</small></span>'+icon('chevron-right'),'row')).join('')||'<aside>'+icon('plus')+'<span>Sem registros até agora</span></aside>'
+ return list.map(r=>btn('edit:'+r.id,(r.photo?'<img class="thumb" data-photo="'+esc(r.photo)+'" alt="">':icon(water(r)?'droplet':r.fast?'hamburger':'utensils'))+'<span>'+esc(water(r)?r.ml+' ml':r.name)+'<small>'+r.at.slice(11,16)+esc(water(r)?'':' · '+r.type+(r.place?' · '+r.place:''))+'</small></span>'+icon('chevron-right'),'row')).join('')||'<aside>'+icon('plus')+'<span>Sem registros até agora</span></aside>'
 }
 function food(r={}){
  const known=k=>[...new Set(rows.filter(meal).map(x=>x[k]?.trim()).filter(Boolean))].slice(0,40).map(v=>'<option value="'+esc(v)+'">').join('')
@@ -47,16 +54,35 @@ function food(r={}){
 function deleteFields(v){delete v.place;delete v.item;delete v.cost}
 function meals(){
  const fav=[...new Map(rows.filter(r=>meal(r)&&r.fav).map(r=>[r.name.trim().toLocaleLowerCase(),r])).values()]
+ const list=onDay(sel).filter(meal).reverse(), main4=['Café da manhã','Almoço','Lanche','Jantar']
  const older=new Map
  for(const r of rows)if(meal(r)&&r.at.slice(0,10)<sel){const d=r.at.slice(0,10);older.set(d,[...older.get(d)||[],r])}
- return dayNav()+btn('food',icon('plus')+' Registrar refeição','primary')+(fav.length?'<h2>Repetir favorito</h2>'+fav.map(r=>btn('repeat:'+r.id,icon('star')+'<span>'+esc(r.name)+'</span>'+icon('plus'),'row')).join(''):'')+'<h2>Refeições de '+dayName(sel)+'</h2>'+historyList(onDay(sel).filter(meal))+(older.size?'<h2>Dias anteriores</h2>'+[...older].slice(0,14).map(([d,list])=>'<small class="when">'+br(d)+'</small>'+historyList(list)).join(''):'')
+ const slot=t=>{const mine=list.filter(r=>r.type===t);return '<li class="'+(mine.length?'done':'')+'"><h3>'+t+'</h3>'+(mine.length?historyList(mine):'')+btn('slot:'+t,icon('plus')+(mine.length?'Adicionar outro':'Registrar'),'link')+'</li>'}
+ const extra=[...new Set(list.map(r=>r.type))].filter(t=>!main4.includes(t))
+ return dayNav()+'<ol class="plate">'+[...main4,...extra].map(slot).join('')+'</ol>'+btn('food',icon('plus')+' Outra refeição','primary')+(fav.length?'<h2>Repetir com um toque</h2><div class="favs">'+fav.map(r=>btn('repeat:'+r.id,icon('star')+'<span>'+esc(r.name)+'</span>')).join('')+'</div>':'')+(older.size?'<h2>Dias anteriores</h2>'+[...older].slice(0,10).map(([d,l])=>'<small class="when">'+br(d)+'</small>'+historyList(l)).join(''):'')
+}
+/* calendário do mês atual; toque num dia para abrir */
+function calendar(target,paintDay){
+ const first=new Date(day.slice(0,7)+'-01T12:00'), last=new Date(first.getFullYear(),first.getMonth()+1,0).getDate()
+ return '<div class="cal">'+[...'DSTQQSS'].map(x=>'<small>'+x+'</small>').join('')+'<span></span>'.repeat(first.getDay())+[...Array(last)].map((_,i)=>{const d=day.slice(0,8)+pad(i+1);if(d>day)return '<span class="future">'+(i+1)+'</span>';const [cls,style]=paintDay(d);return '<button data-a="open:'+d+':'+target+'" class="'+cls+(d===day?' now':'')+'" style="'+style+'" aria-label="'+br(d)+'">'+(i+1)+'</button>'}).join('')+'</div>'
+}
+/* maior sequência de dias sem fast food desde o primeiro registro */
+function fastRecord(){
+ const all=rows.filter(meal).map(r=>r.at.slice(0,10)).sort()
+ if(!all.length)return 0
+ const bad=new Set(rows.filter(r=>r.fast).map(r=>r.at.slice(0,10)))
+ let best=0,n=0
+ for(let d=all[0];d<=day;d=shift(d,1)){n=bad.has(d)?0:n+1;best=Math.max(best,n)}
+ return best
 }
 function fastSummary(){
  const fast=rows.filter(r=>r.fast), last=fast.find(r=>r.at.slice(0,10)<=day)
  const since=last?Math.round((new Date(day+'T12:00')-new Date(last.at.slice(0,10)+'T12:00'))/864e5):null
  const d=new Date(day+'T12:00');d.setDate(0);const prev=date(d).slice(0,7)
  const cost=m=>sum(fast.filter(r=>r.at.startsWith(m)),'cost')
- return '<div class="facts"><section><b>'+(since===null?'–':since)+'</b><small>'+(since===1?'dia':'dias')+' sem fast food</small></section><section><b>'+money(cost(day.slice(0,7)))+'</b><small>neste mês · '+money(cost(prev))+' no anterior</small></section></div>'
+ return '<section class="counter"><b>'+(since===null?'–':since)+'</b><div><strong>'+(since===1?'dia':'dias')+' sem fast food</strong><small>'+(since===null?'Nenhum fast food registrado.':'Seu recorde: '+fastRecord()+' dias')+'</small></div></section>'
+ +'<div class="facts"><section><b>'+money(cost(day.slice(0,7)))+'</b><small>gasto neste mês</small></section><section><b>'+money(cost(prev))+'</b><small>no mês anterior</small></section></div>'
+ +'<section><h2>Seu mês</h2>'+calendar(1,d=>{const l=onDay(d).filter(meal);return [l.some(r=>r.fast)?'bad':l.length?'good':'','']})+'<small>Verde: sem fast food. Laranja: teve. Sem cor: nada registrado.</small></section>'
 }
 function period(m){
  const d=new Date(day+'T12:00')
@@ -95,13 +121,22 @@ function stats(m){
  const limit=prefs().limit
  return '<section class="stat"><h2>'+icon(m?'chart-column':'hamburger')+(m?'Este mês':'Esta semana')+'</h2><h3>'+list.length+(list.length===1?' visita':' visitas')+' · '+money(sum(list,'cost'))+'</h3><p>'+days.filter(d=>d.some(meal)&&!d.some(r=>r.fast)).length+' dias registrados sem fast food</p>'+Array.from(places).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([p,n])=>'<p>'+esc(p)+' · '+n+'×</p>').join('')+(!m&&limit?'<small>Limite semanal de '+limit+(list.length>=limit?' atingido':'')+'</small>':'')+'</section>'
 }
+function awards(){
+ const goal=+prefs().goal, days=[...new Set(rows.filter(water).map(r=>r.at.slice(0,10)))].sort()
+ const hits=goal?days.filter(d=>waterOn(d)>=goal):[]
+ let best=0,n=0,prev=''
+ for(const d of hits){n=prev&&shift(prev,1)===d?n+1:1;prev=d;best=Math.max(best,n)}
+ const all=[['droplet','Primeiro gole',rows.filter(water).length,1],['target','Meta batida',hits.length,1],['star','3 dias seguidos',best,3],['star','Semana perfeita',best,7],['glass-water','50 litros',Math.floor(sum(rows.filter(water),'ml')/1000),50],['utensils','30 refeições',rows.filter(meal).length,30],['hamburger','7 dias sem fast food',fastRecord(),7],['target','30 metas',hits.length,30]]
+ const won=all.filter(a=>a[2]>=a[3]).length
+ return '<section><h2>Conquistas '+won+'/'+all.length+'</h2><div class="awards">'+all.map(([i,t,v,max])=>'<div class="'+(v>=max?'won':'')+'">'+icon(i)+'<b>'+t+'</b><small>'+(v>=max?'Conquistada':v+' de '+max)+'</small></div>').join('')+'</div></section>'
+}
 function dashboard(){
  const t=onDay(day),days=period(month)
  function chart(name,fn){
  const values=days.map(fn),max=Math.max(1,...values)
  return '<section class="chart"><h2>'+icon(name==='Refeições'?'utensils':name==='Fast food'?'hamburger':'droplet')+name+'</h2><small>Total '+sum(values.map(x=>({x})),'x')+' · até hoje</small><div class="bars">'+values.map((v,i)=>'<div><small>'+v+'</small><em style="height:'+85*v/max+'px"></em><small>'+ (month?i+1:['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][i])+'</small></div>').join('')+'</div></section>'
  }
- return '<section class="sea"><b>Hoje</b><h2>'+sum(t,'ml')+' ml · '+t.filter(meal).length+(t.filter(meal).length===1?' refeição':' refeições')+'</h2>'+t.filter(r=>r.fast).length+' fast food · '+money(sum(t,'cost'))+'</section><div class="switch">'+btn('week','Semana',month?'':'active')+btn('month','Mês',month?'active':'')+'</div>'+chart('Água (ml)',d=>sum(d,'ml'))+chart('Refeições',d=>d.filter(meal).length)+chart('Fast food',d=>d.filter(r=>r.fast).length)+btn('export','Baixar meus registros (planilha)','row')
+ return awards()+'<section><h2>Água no mês</h2>'+calendar(0,d=>{const p=Math.min(1,waterOn(d)/(+prefs().goal||2000));return [p>=1?'full':'',p&&p<1?'background:rgba(34,138,249,'+(.12+p*.4).toFixed(2)+')':'']})+'<small>Quanto mais azul, mais água. Toque num dia para abrir.</small></section>'+'<section class="sea"><b>Hoje</b><h2>'+sum(t,'ml')+' ml · '+t.filter(meal).length+(t.filter(meal).length===1?' refeição':' refeições')+'</h2>'+t.filter(r=>r.fast).length+' fast food · '+money(sum(t,'cost'))+'</section><div class="switch">'+btn('week','Semana',month?'':'active')+btn('month','Mês',month?'active':'')+'</div>'+chart('Água (ml)',d=>sum(d,'ml'))+chart('Refeições',d=>d.filter(meal).length)+chart('Fast food',d=>d.filter(r=>r.fast).length)+btn('export','Baixar meus registros (planilha)','row')
 }
 function exportCsv(){
  const cell=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replaceAll('"','""')+'"'}
@@ -117,6 +152,9 @@ function draw(){
  $('#date').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})
  document.body.classList.remove('login');document.body.dataset.page=page;main.innerHTML=[hydration,meals,()=>fastSummary()+stats(false)+stats(true)+btn('limit','Ajustar limite semanal','row')+'<p>Contamos dias com refeições registradas e somamos apenas valores informados.</p>',dashboard][page]()
  $('nav').innerHTML=['Água','Refeições','','Fast food','Painel'].map((t,i)=>btn(t?'page:'+(i>2?i-1:i):'add',icon(['droplet','utensils','plus','hamburger','chart-column'][i])+t,t?(i===(page>=2?page+1:page)?'active':''):'add')).join('')
+ const liquid=$('.liquid')
+ if(liquid){level=+liquid.dataset.to;requestAnimationFrame(()=>requestAnimationFrame(()=>liquid.style.height=level+'%'))}
+ for(const img of main.querySelectorAll('[data-photo]'))photoURL(img.dataset.photo).then(u=>img.src=u).catch(()=>{})
  const pick=$('#pick');if(pick)pick.onchange=()=>{if(pick.value&&pick.value<=day){sel=pick.value;draw()}}
  paint()
 }
@@ -141,6 +179,10 @@ document.addEventListener('click',e=>{
  case 'prev':sel=shift(sel,-1);draw();break
  case 'next':if(sel<day){sel=shift(sel,1);draw()}break
  case 'export':exportCsv();break
+ case 'go':sel=id;draw();break
+ case 'open':sel=id;page=+b.dataset.a.split(':')[2];draw();scrollTo(0,0);break
+ case 'slot':food({type:id});break
+ case 'cups':sheet('Tamanhos dos copos','<label>Três valores em ml, separados por vírgula<input name="cups" required inputmode="text" pattern="\\s*\\d{2,4}\\s*,\\s*\\d{2,4}\\s*,\\s*\\d{2,4}\\s*" value="'+cups().join(', ')+'"></label>',v=>put({...prefs(),...v}));break
  case 'drink':drink();break
  case 'food':food();break
  case 'repeat':{const c={...r,id:null,at:stamp(),fav:false,photo:null};await put(c);toast(r.name+' registrado',()=>put(c,true));break}
@@ -177,6 +219,12 @@ async function upload(file){
  return path
 }
 async function erase(path){if(!local)await check(bucket.remove([path]))}
+const photos=new Map
+async function photoURL(path){
+ if(local)return path
+ if(!photos.has(path))photos.set(path,URL.createObjectURL(await check(bucket.download(path))))
+ return photos.get(path)
+}
 async function showPhoto(path){
  const img=$('#preview')
  img.src=local?path:URL.createObjectURL(await check(bucket.download(path)))
