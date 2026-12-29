@@ -178,6 +178,41 @@ function exportCsv(){
  a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
  a.download='gota-'+day+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches
+function splash(){
+ const b=$('.bottle');if(!b||calm())return
+ for(let i=0;i<9;i++){const d=document.createElement('span');d.className='drop';d.style.cssText='left:'+(12+Math.random()*76)+'%;animation-delay:'+i*45+'ms';b.append(d);setTimeout(()=>d.remove(),1300)}
+ b.classList.add('splash');navigator.vibrate?.(15)
+}
+function confetti(){
+ if(calm())return
+ const box=document.createElement('div');box.className='confetti';box.setAttribute('aria-hidden','true')
+ const colors=['#228af9','#0fbf9f','#ffc13d','#ff6b8b','#8b6cff']
+ for(let i=0;i<70;i++){const c=document.createElement('i');c.style.cssText='left:'+Math.random()*100+'%;background:'+colors[i%5]+';animation-delay:'+Math.random()*.5+'s;--x:'+(Math.random()*160-80)+'px';box.append(c)}
+ document.body.append(box);setTimeout(()=>box.remove(),3200)
+}
+let shown=0
+function countUp(){
+ const el=$('.hero .amount');if(!el)return
+ const to=sum(onDay(sel).filter(water),'ml'), from=shown;shown=to
+ if(from===to||calm())return
+ const start=performance.now(), node=el.firstChild
+ const step=t=>{const k=Math.min(1,(t-start)/700);node.textContent=Math.round(from+(to-from)*(1-(1-k)**3)).toLocaleString('pt-BR');if(k<1&&node.isConnected)requestAnimationFrame(step)}
+ node.textContent=from.toLocaleString('pt-BR');requestAnimationFrame(step)
+}
+function enter(dir){
+ if(calm())return
+ main.animate([{opacity:0,transform:'translateX('+dir*40+'px)'},{opacity:1,transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'})
+}
+/* arraste para o lado para trocar de dia */
+let touch=null
+main.addEventListener('touchstart',e=>touch=e.target.closest('input,.bars,.cal')?null:e.touches[0],{passive:true})
+main.addEventListener('touchend',e=>{
+ if(!touch||page>1||!$('.days'))return
+ const dx=e.changedTouches[0].clientX-touch.clientX, dy=e.changedTouches[0].clientY-touch.clientY
+ if(Math.abs(dx)<70||Math.abs(dy)>50)return
+ if(dx>0){sel=shift(sel,-1);draw();enter(-1)}else if(sel<day){sel=shift(sel,1);draw();enter(1)}
+},{passive:true})
 function draw(){
  if(sel===day)sel=date()
  day=date()
@@ -187,6 +222,7 @@ function draw(){
  $('nav').innerHTML=['Água','Refeições','','Fast food','Painel'].map((t,i)=>btn(t?'page:'+(i>2?i-1:i):'add',icon(['droplet','utensils','plus','hamburger','chart-column'][i])+t,t?(i===(page>=2?page+1:page)?'active':''):'add')).join('')
  const tank=$('.liquid')
  if(tank){level=+tank.dataset.to;requestAnimationFrame(()=>requestAnimationFrame(()=>tank.style.height=level+'%'))}
+ countUp()
  for(const img of main.querySelectorAll('[data-photo]'))photoURL(img.dataset.photo).then(u=>img.src=u).catch(()=>{})
  const pick=$('#pick');if(pick)pick.onchange=()=>{if(pick.value&&pick.value<=day){sel=pick.value;draw()}}
  paint()
@@ -202,15 +238,17 @@ document.addEventListener('click',e=>{
  const [a,id]=b.dataset.a.split(':'),r=rows.find(x=>x.id===id)
  run(async()=>{
  switch(a){
- case 'page':page=+id;sel=day;draw();scrollTo(0,0);break
+ case 'page':{const dir=+id>=page?1:-1;page=+id;sel=day;shown=0;draw();scrollTo(0,0);enter(dir);break}
  case 'theme':localStorage.theme=document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark';break
  case 'close':modal.close();break
  case 'add':sheet('Adicionar',btn('drink',icon('droplet')+' Água','row')+btn('food',icon('utensils')+' Refeição','row'));break
  case 'goal':sheet('Meta diária',number('goal','Água em ml',prefs().goal,false),v=>put({...prefs(),...v}));break
  case 'limit':sheet('Limite semanal',number('limit','Visitas por semana (vazio desativa)',prefs().limit,false),v=>put({...prefs(),...v}));break
- case 'water':{const w={kind:'water',ml:+id,at:stamp()};await put(w);toast('+'+id+' ml adicionados',()=>put(w,true));break}
- case 'prev':sel=shift(sel,-1);draw();break
- case 'next':if(sel<day){sel=shift(sel,1);draw()}break
+ case 'water':{const w={kind:'water',ml:+id,at:stamp()},goal=+prefs().goal,before=waterOn(sel);await put(w);splash()
+ $('[data-a="edit:'+w.id+'"]')?.classList.add('fresh')
+ if(goal&&before<goal&&waterOn(sel)>=goal){confetti();toast('Meta batida!',()=>put(w,true))}else toast('+'+id+' ml adicionados',()=>put(w,true));break}
+ case 'prev':sel=shift(sel,-1);draw();enter(-1);break
+ case 'next':if(sel<day){sel=shift(sel,1);draw();enter(1)}break
  case 'export':exportCsv();break
  case 'go':sel=id;draw();break
  case 'open':sel=id;page=+b.dataset.a.split(':')[2];draw();scrollTo(0,0);break
@@ -224,7 +262,11 @@ document.addEventListener('click',e=>{
  case 'share':await share();break
  case 'del':if(confirm('Apagar este registro?')){await put(r,true);if(r.photo)await erase(r.photo)}break
  case 'week':case 'month':month=a==='month';draw();break
- case 'logout':await check(db.auth.signOut({scope:'local'}));location.reload()
+ case 'logout':{
+ await flush()
+ if(Object.keys(queue()).length&&!confirm('Há registros ainda não enviados. Eles ficam guardados neste aparelho até você entrar de novo. Sair assim mesmo?'))break
+ await check(db.auth.signOut({scope:'local'}));localStorage.removeItem(cacheKey());localStorage.removeItem('gota-user');location.reload()
+ }
  }
  })
 })
@@ -232,15 +274,58 @@ document.body.dataset.theme=localStorage.theme||(matchMedia('(prefers-color-sche
 const local=location.protocol==='file:', table='gota_diario'
 let db,bucket,user
 async function check(request){const {data,error}=await request;if(error)throw error;return data}
+/* Salva primeiro no aparelho e envia em seguida; o que não for enviado fica na fila. */
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+const cacheKey=()=>'gota-cache-'+user, queueKey=()=>'gota-fila-'+user
+const queue=()=>read(queueKey(),{})
+const keepCache=()=>{try{localStorage.setItem(cacheKey(),JSON.stringify(rows))}catch{}}
+const merge=(list,q)=>[...list.filter(r=>!(r.id in q)),...Object.values(q).filter(Boolean)]
 async function put(r,del=false){
  r.id ||=crypto.randomUUID()
  const next=rows.filter(x=>x.id!==r.id)
  if(!del)next.unshift(r)
  if(local)localStorage.gota=JSON.stringify(next)
- else await check(del?db.from(table).delete().eq('id',r.id).select().single():db.from(table).upsert({id:r.id,owner:user,entry:r}).select().single())
+ else{
+ try{localStorage.setItem(queueKey(),JSON.stringify({...queue(),[r.id]:del?null:r}))}
+ catch{throw new Error('Sem espaço no aparelho. Conecte-se à internet ou remova a foto.')}
+ }
  rows=next
+ if(!local)keepCache()
  modal.close()
  render()
+ if(!local)flush()
+}
+let sending=null
+function flush(){return sending||=send().finally(()=>{sending=null;status()})}
+async function send(){
+ if(!user||!navigator.onLine)return
+ try{
+ if((await check(db.auth.getSession())).session?.user.id!==user)return
+ for(;;){
+ const [id,entry]=Object.entries(queue())[0]||[]
+ if(!id)return
+ let sent=entry
+ if(!entry)await check(db.from(table).delete().eq('id',id))
+ else{
+ if(entry.photo?.startsWith('data:')){
+ const path=user+'/'+id+'.jpg'
+ await check(bucket.upload(path,await (await fetch(entry.photo)).blob(),{upsert:false}).then(x=>x.error&&/exist|duplicate/i.test(x.error.message)?{data:true}:x))
+ sent={...entry,photo:path}
+ }
+ await check(db.from(table).upsert({id,owner:user,entry:sent}).select().single())
+ }
+ const q=queue()
+ if(JSON.stringify(q[id])===JSON.stringify(entry)){
+ delete q[id];localStorage.setItem(queueKey(),JSON.stringify(q))
+ if(sent!==entry){rows=rows.map(x=>x.id===id?sent:x);keepCache()}
+ }else if(sent!==entry&&q[id]?.photo===entry.photo){q[id].photo=sent.photo;localStorage.setItem(queueKey(),JSON.stringify(q))}
+ }
+ }catch(e){console.warn('Envio adiado:',e.message)}
+}
+function status(){
+ if(local||!user)return
+ const n=Object.keys(queue()).length, off=!navigator.onLine
+ $('#mode').textContent=n?(off?'Sem internet. ':'')+n+(n===1?' registro aguardando envio.':' registros aguardando envio.'):off?'Sem internet. Pode registrar normalmente.':''
 }
 function render(){rows.sort((a,b)=>b.at.localeCompare(a.at));draw()}
 async function upload(file){
@@ -248,45 +333,58 @@ async function upload(file){
  canvas.width=pic.width*scale;canvas.height=pic.height*scale
  canvas.getContext('2d').drawImage(pic,0,0,canvas.width,canvas.height)
  pic.close()
- if(local)return canvas.toDataURL('image/jpeg',.75)
+ if(local||!navigator.onLine)return canvas.toDataURL('image/jpeg',.75)
  const path=user+'/'+crypto.randomUUID()+'.jpg'
- await check(bucket.upload(path,await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.8))))
+ try{await check(bucket.upload(path,await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.8))))}
+ catch(e){return canvas.toDataURL('image/jpeg',.75)}
  return path
 }
-async function erase(path){if(!local)await check(bucket.remove([path]))}
+async function erase(path){if(!local&&!path.startsWith('data:'))try{await check(bucket.remove([path]))}catch(e){console.warn(e.message)}}
 const photos=new Map
 async function photoURL(path){
- if(local)return path
+ if(local||path.startsWith('data:'))return path
  if(!photos.has(path))photos.set(path,URL.createObjectURL(await check(bucket.download(path))))
  return photos.get(path)
 }
 async function showPhoto(path){
  const img=$('#preview')
- img.src=local?path:URL.createObjectURL(await check(bucket.download(path)))
- if(!local)img.onload=()=>URL.revokeObjectURL(img.src)
+ img.src=await photoURL(path)
 }
 async function start(){
  if(local){rows=JSON.parse(localStorage.gota||'[]');$('#mode').textContent='Prévia local · dados neste navegador';render();return}
  if(!window.config?.key){main.textContent='Aguardando configuração do Supabase.';return}
  db=client(config.url,config.key)
  bucket=db.storage.from('gota-fotos')
- async function login(){
- user=(await check(db.auth.getUser())).user.id
- let data=[]
+ async function login(id){
+ user=id;localStorage.setItem('gota-user',id)
+ $('#logout').hidden=false
+ const cached=read(cacheKey(),null)
+ if(cached){rows=merge(cached,queue());render()}
+ try{
+ await flush()
+ const data=[]
  for(let i=0;;i+=500){
  const batch=await check(db.from(table).select('entry').order('id').range(i,i+499))
  data.push(...batch.map(x=>x.entry))
  if(batch.length<500)break
  }
- rows=data
- $('#logout').hidden=false
- render()
+ rows=merge(data,queue());keepCache()
+ }catch(e){if(!cached)throw e}
+ render();status()
+ addEventListener('online',()=>{status();flush()})
+ addEventListener('offline',status)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()})
+ setInterval(flush,30000)
  }
- if((await check(db.auth.getSession())).session)return login()
+ const session=(await db.auth.getSession()).data.session
+ if(session)return login(session.user.id)
+ const last=localStorage.getItem('gota-user')
+ if(!navigator.onLine&&last&&read('gota-cache-'+last,null))return login(last)
  document.body.classList.add('login');$('h1').innerHTML='<img src="gota.svg" alt="">Gota';main.innerHTML='<form><h2>Seu diário de água e refeições</h2><label>E-mail<input type="email" required name="email" autocomplete="username"></label><label>Senha<input type="password" required name="password" autocomplete="current-password"></label><button class="primary">Entrar</button></form>'
- $('form').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));run(async()=>{await check(db.auth.signInWithPassword(v));await login()})}
+ $('form').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));run(async()=>{const d=await check(db.auth.signInWithPassword(v));await login(d.user.id)})}
 }
 paint()
+if('serviceWorker' in navigator&&!local)navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e.message))
 run(start)
 setInterval(()=>{if(day!==date()&&$('nav').children.length)draw()},30000)
 
