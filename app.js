@@ -29,12 +29,73 @@ function weekStrip(){
  const end=sel>shift(day,-7)?day:sel, goal=+prefs().goal||2000
  return '<div class="week">'+[...Array(7)].map((_,i)=>{const d=shift(end,i-6),p=Math.min(100,Math.round(waterOn(d)/goal*100));return '<button data-a="go:'+d+'" class="'+(d===sel?'on':'')+(p>=100?' full':'')+'" aria-label="'+br(d)+', '+p+'% da meta"><small>'+'DSTQQSS'[new Date(d+'T12:00').getDay()]+'</small><span class="vial"><i style="height:'+p+'%"></i></span><small>'+d.slice(8)+'</small></button>'}).join('')+'</div>'
 }
+/* ---------- Gotinha: níveis, missões e guarda-roupa ---------- */
+/* Tudo é calculado a partir dos registros: sincroniza sozinho e desfazer tira os pontos. */
+const goalMl=()=>+prefs().goal||2000
+const MISSIONS=[
+ ['500 ml antes do meio-dia',d=>[sum(d.filter(r=>water(r)&&r.at.slice(11,13)<'12'),'ml'),500]],
+ ['Beber água 4 vezes',d=>[d.filter(water).length,4]],
+ ['Bater a meta de água',d=>[sum(d.filter(water),'ml'),goalMl()]],
+ ['Registrar 3 refeições',d=>[d.filter(meal).length,3]],
+ ['Registrar o café da manhã',d=>[d.filter(r=>r.type==='Café da manhã').length,1]],
+ ['2 refeições sem fast food',d=>[d.some(r=>r.fast)?0:d.filter(meal).length,2]],
+ ['1 litro sem tomar refrigerante',d=>[d.some(r=>r.drink==='Refrigerante')?0:sum(d.filter(water),'ml'),1000]]
+]
+const missionsOf=(d,list)=>{const n=Math.round(new Date(d+'T12:00')/864e5);return [0,2,4].map(i=>{const [name,fn]=MISSIONS[(n+i)%MISSIONS.length],[v,max]=fn(list);return {name,v:Math.min(v,max),max,done:v>=max}})}
+function game(){
+ const days=new Map
+ for(const r of rows)if(r.at){const d=r.at.slice(0,10);if(!days.has(d))days.set(d,[]);days.get(d).push(r)}
+ let xp=0
+ for(const [d,list] of days){
+  const ml=sum(list.filter(water),'ml'),meals=list.filter(meal)
+  xp+=Math.floor(Math.min(ml,goalMl())/100)+Math.min(meals.length,4)*10+(ml>=goalMl()?30:0)+(meals.length>=2&&!list.some(r=>r.fast)?20:0)+missionsOf(d,list).filter(m=>m.done).length*25
+ }
+ const lv=Math.floor(Math.sqrt(xp/60))+1
+ return {xp,lv,from:60*(lv-1)**2,to:60*lv**2,missions:missionsOf(day,days.get(day)||[])}
+}
+const WEAR=[['','Sem nada',1,''],
+ ['bone','Boné',2,'<path fill="#f2553d" d="M70 90Q72 34 122 34Q170 36 176 88Q124 70 70 90Z"/><path fill="#c93a27" d="M164 80q44 0 60 20q-30-6-58 2Z"/><circle cx="122" cy="36" r="7" fill="#c93a27"/>'],
+ ['oculos','Óculos escuros',3,'<g fill="#14213d"><rect x="72" y="131" width="46" height="28" rx="12"/><rect x="132" y="131" width="46" height="28" rx="12"/><path d="M116 140h18v6h-18Z"/></g><path stroke="#fff" stroke-width="4" d="M82 139l10-2M142 139l10-2"/>'],
+ ['laco','Laço',4,'<g fill="#ff5c93"><path d="M86 70L48 48q-8 24 2 46Z"/><path d="M86 70l38-22q8 24-2 46Z"/><circle cx="86" cy="71" r="12" fill="#e23a74"/></g>'],
+ ['coroa','Coroa',6,'<path fill="#ffc531" stroke="#c98a00" stroke-width="5" stroke-linejoin="round" d="M80 70L70 22l30 22 22-34 22 34 30-22-10 48Q122 54 80 70Z"/><circle cx="122" cy="48" r="7" fill="#f2553d"/>'],
+ ['fones','Fones',8,'<path fill="none" stroke="#2b2d42" stroke-width="11" d="M50 152Q46 56 122 50Q198 56 196 152"/><g fill="#8b6cff"><rect x="34" y="132" width="30" height="52" rx="14"/><rect x="184" y="132" width="30" height="52" rx="14"/></g>'],
+ ['cartola','Cartola',10,'<g fill="#1d1f33"><rect x="86" y="4" width="72" height="60" rx="6"/><rect x="62" y="56" width="120" height="14" rx="7"/></g><path fill="#f2553d" d="M86 42h72v12H86Z"/>']]
+const SKINS=[['','Oceano',1],['menta','Menta',2],['uva','Uva',4],['sol','Pôr do sol',5],['noite','Galáxia',7]]
+const gotinha=(wear=prefs().wear,cls='')=>'<svg class="gotinha '+cls+'" viewBox="0 0 256 256" aria-hidden="true"><image href="mascote.svg" width="256" height="256"/>'+(WEAR.find(w=>w[0]===(wear||''))||WEAR[0])[3]+'</svg>'
+function speech(){
+ const ml=waterOn(day),h=new Date().getHours(),goal=goalMl()
+ if(ml>=goal)return 'Meta batida! Estou flutuando de felicidade.'
+ if(!ml)return h<12?'Bom dia! Bora começar com um copo?':'Ei, ainda não bebemos nada hoje…'
+ if(ml>=goal*.7)return 'Falta pouco: só '+(goal-ml)+' ml!'
+ return h>=17?'O dia está acabando, me ajuda a encher?':'Boa! Continua assim.'
+}
+const bar=(v,max)=>'<div class="xp"><i style="width:'+Math.min(100,100*v/max)+'%"></i></div>'
+function buddy(){
+ const g=game(),done=g.missions.filter(m=>m.done).length
+ return '<button class="buddy" data-a="pet">'+gotinha()+'<span><b>Nível '+g.lv+'</b><small>'+speech()+'</small>'+bar(g.xp-g.from,g.to-g.from)+'<small>Missões de hoje: '+done+' de 3</small></span>'+icon('chevron-right')+'</button>'
+}
+function pet(){
+ const g=game()
+ return '<section class="stage"><p class="bubble">'+speech()+'</p>'+gotinha(prefs().wear,'big')+'<h2>Nível '+g.lv+'</h2>'+bar(g.xp-g.from,g.to-g.from)+'<p>'+(g.to-g.xp)+' pontos para o nível '+(g.lv+1)+'</p></section>'
+ +'<h2>Missões de hoje</h2>'+g.missions.map(m=>'<section class="mission'+(m.done?' done':'')+'"><b>'+(m.done?'✓ ':'')+m.name+'</b><span>+25</span>'+bar(m.v,m.max)+'</section>').join('')
+ +'<h2>Guarda-roupa</h2><div class="shop">'+WEAR.map(([id,name,lv])=>'<button data-a="wear:'+id+'" class="'+((prefs().wear||'')===id?'on':'')+(g.lv<lv?' locked':'')+'">'+gotinha(id)+'<b>'+name+'</b><small>'+(g.lv<lv?'Nível '+lv:(prefs().wear||'')===id?'Usando':'Usar')+'</small></button>').join('')+'</div>'
+ +'<h2>Cores do app</h2><div class="shop">'+SKINS.map(([id,name,lv])=>'<button data-a="skin:'+id+'" class="'+((prefs().skin||'')===id?'on':'')+(g.lv<lv?' locked':'')+'"><i class="swatch '+(id||'mar')+'"></i><b>'+name+'</b><small>'+(g.lv<lv?'Nível '+lv:(prefs().skin||'')===id?'Usando':'Usar')+'</small></button>').join('')+'</div>'
+ +'<p>Pontos: 1 a cada 100 ml até a meta, 10 por refeição, 30 por meta batida, 20 por dia sem fast food e 25 por missão.</p>'
+}
+function levelUp(){
+ if(!rows.some(r=>r.at))return
+ const g=game();let seen=0;try{seen=+localStorage.getItem('gota-nivel')||0;localStorage.setItem('gota-nivel',g.lv)}catch{}
+ if(!seen||g.lv<=seen||modal.open)return
+ const won=[...WEAR,...SKINS].filter(x=>x[2]>seen&&x[2]<=g.lv).map(x=>x[1])
+ sheet('Nível '+g.lv+'!','<div class="stage">'+gotinha(prefs().wear,'big')+'<p>'+(won.length?'Você desbloqueou: <b>'+won.join(', ')+'</b>':'A gotinha cresceu com você.')+'</p></div>')
+ confetti()
+}
 function hydration(){
  const all=onDay(sel).filter(liquid), list=all.filter(water), others=new Map, total=sum(list,'ml'), goal=+prefs().goal, pct=goal?Math.round(total/goal*100):0, n=streak(goal)
  for(const r of all)if(!water(r))others.set(r.drink,(others.get(r.drink)||0)+r.ml)
  const fill=Math.min(100,goal?pct:Math.round(total/20))
  const line=!goal?'Defina uma meta para encher a garrafa.':total>=goal?'Meta batida. Mandou bem!':'Faltam '+(goal-total).toLocaleString('pt-BR')+' ml'+(sel===day?' hoje.':'.')
- return dayNav()+weekStrip()+'<section class="hero"><div><div class="amount">'+total.toLocaleString('pt-BR')+'<small> ml</small></div><p>'+line+'</p>'+btn('goal',icon('target')+(goal?pct+'% de '+goal+' ml':'Definir meta'),'chip')+(n>1?'<p class="fire">'+n+' dias seguidos na meta</p>':'')+'</div><div class="bottle" aria-hidden="true"><div class="liquid" style="height:'+level+'%" data-to="'+fill+'"><img src="mascote.svg" alt=""></div></div></section>'
+ return buddy()+dayNav()+weekStrip()+'<section class="hero"><div><div class="amount">'+total.toLocaleString('pt-BR')+'<small> ml</small></div><p>'+line+'</p>'+btn('goal',icon('target')+(goal?pct+'% de '+goal+' ml':'Definir meta'),'chip')+(n>1?'<p class="fire">'+n+' dias seguidos na meta</p>':'')+'</div><div class="bottle" aria-hidden="true"><div class="liquid" style="height:'+level+'%" data-to="'+fill+'">'+gotinha()+'</div></div></section>'
  +'<div class="quick">'+cups().map(v=>btn('water:'+v,icon('glass-water')+'+'+v+' ml')).join('')+btn('drink',icon('sliders-horizontal')+'Outro')+'</div>'+'<div class="tools">'+btn('cups','Mudar tamanhos dos copos','link')+btn('remind','Criar lembretes','link')+'</div>'+(others.size?'<h2>Outras bebidas</h2><div class="favs">'+[...others].map(([d,ml])=>'<span>'+esc(d)+' · '+ml+' ml</span>').join('')+'</div><small>Não contam na meta de água.</small>':'')+'<h2>Goles de '+dayName(sel)+'</h2>'+historyList(all)
 }
 function historyList(list){
@@ -216,13 +277,14 @@ main.addEventListener('touchend',e=>{
 function draw(){
  if(sel===day)sel=date()
  day=date()
- $('h1').textContent=['Água','Alimentação','Fast food','Painel'][page]
+ $('h1').textContent=['Água','Alimentação','Fast food','Painel','Gotinha'][page]
  $('#date').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})
- document.body.classList.remove('login');document.body.dataset.page=page;main.innerHTML=[hydration,meals,()=>fastSummary()+stats(false)+stats(true)+btn('limit','Ajustar limite semanal','row')+'<p>Contamos dias com refeições registradas e somamos apenas valores informados.</p>',dashboard][page]()
+ document.body.classList.remove('login');document.body.dataset.page=page;document.body.dataset.skin=prefs().skin||'';main.innerHTML=[hydration,meals,()=>fastSummary()+stats(false)+stats(true)+btn('limit','Ajustar limite semanal','row')+'<p>Contamos dias com refeições registradas e somamos apenas valores informados.</p>',dashboard,pet][page]()
  $('nav').innerHTML=['Água','Refeições','','Fast food','Painel'].map((t,i)=>btn(t?'page:'+(i>2?i-1:i):'add',icon(['droplet','utensils','plus','hamburger','chart-column'][i])+t,t?(i===(page>=2?page+1:page)?'active':''):'add')).join('')
  const tank=$('.liquid')
  if(tank){level=+tank.dataset.to;requestAnimationFrame(()=>requestAnimationFrame(()=>tank.style.height=level+'%'))}
  countUp()
+ levelUp()
  for(const img of main.querySelectorAll('[data-photo]'))photoURL(img.dataset.photo).then(u=>img.src=u).catch(()=>{})
  const pick=$('#pick');if(pick)pick.onchange=()=>{if(pick.value&&pick.value<=day){sel=pick.value;draw()}}
  paint()
@@ -250,6 +312,8 @@ document.addEventListener('click',e=>{
  case 'prev':sel=shift(sel,-1);draw();enter(-1);break
  case 'next':if(sel<day){sel=shift(sel,1);draw();enter(1)}break
  case 'export':exportCsv();break
+ case 'pet':page=4;draw();scrollTo(0,0);enter(1);break
+ case 'wear':case 'skin':{const list=a==='wear'?WEAR:SKINS,item=list.find(x=>x[0]===(id||''));if(game().lv<item[2]){toast('Libera no nível '+item[2]);break}await put({...prefs(),[a]:id||''});break}
  case 'go':sel=id;draw();break
  case 'open':sel=id;page=+b.dataset.a.split(':')[2];draw();scrollTo(0,0);break
  case 'slot':food({type:id});break
