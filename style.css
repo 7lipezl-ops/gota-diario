@@ -143,3 +143,10 @@ body[data-skin=uva]{--blue:#6b3fd4}body[data-skin=uva] .sea,body[data-skin=uva] 
 body[data-skin=sol]{--blue:#c2405a}body[data-skin=sol] .sea,body[data-skin=sol] .liquid,body[data-skin=sol] .add,body[data-skin=sol] .primary{background:linear-gradient(140deg,#ffa04d,#d63a6a)}body[data-skin=sol] .liquid:before{background:#ffa04d}body[data-theme=dark][data-skin=sol]{--blue:#ffa04d}
 body[data-skin=noite]{--blue:#4a55c0}body[data-skin=noite] .sea,body[data-skin=noite] .liquid,body[data-skin=noite] .add,body[data-skin=noite] .primary{background:linear-gradient(140deg,#5b6ee0,#141a4a)}body[data-skin=noite] .liquid:before{background:#5b6ee0}body[data-theme=dark][data-skin=noite]{--blue:#5b6ee0}
 .buddy .gotinha,.shop .gotinha,.stage .gotinha{filter:drop-shadow(0 0 1.5px #164cc4) drop-shadow(0 4px 8px #164cc444)}
+/* Deslizes e hábitos */
+.wide{width:100%;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.chips button{border-radius:99px;padding:10px 16px;box-shadow:inset 0 0 0 1px var(--line);min-width:0}.chips button.on{background:#0a8f77;color:#fff;box-shadow:none}
+.rank{display:grid;grid-template-columns:1fr auto;align-items:center}
+.plan{font-weight:600;margin:10px 0}.plan small{display:block;font-weight:400}
+.habit{display:grid;grid-template-columns:1fr auto;align-items:center;margin-bottom:16px}.habit>b,.habit>small{grid-column:1}.habit>.plain{grid-column:2;grid-row:1/span 2}
+.dots{grid-column:1/-1;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:6px}.dots button{aspect-ratio:1;padding:0;min-width:0;min-height:0;border-radius:50%;background:var(--soft);justify-content:center}.dots button.on{background:#0a8f77;color:#fff}

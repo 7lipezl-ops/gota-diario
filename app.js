@@ -48,7 +48,7 @@ function game(){
  let xp=0
  for(const [d,list] of days){
   const ml=sum(list.filter(water),'ml'),meals=list.filter(meal)
-  xp+=Math.floor(Math.min(ml,goalMl())/100)+Math.min(meals.length,4)*10+(ml>=goalMl()?30:0)+(meals.length>=2&&!list.some(r=>r.fast)?20:0)+missionsOf(d,list).filter(m=>m.done).length*25
+  xp+=Math.floor(Math.min(ml,goalMl())/100)+Math.min(meals.length,4)*10+(ml>=goalMl()?30:0)+(meals.length>=2&&!list.some(r=>r.fast)?20:0)+missionsOf(d,list).filter(m=>m.done).length*25+Math.min(5,list.filter(r=>r.kind==='check').length)*5
  }
  const lv=Math.floor(Math.sqrt(xp/60))+1
  return {xp,lv,from:60*(lv-1)**2,to:60*lv**2,missions:missionsOf(day,days.get(day)||[])}
@@ -80,7 +80,7 @@ function pet(){
  +'<h2>Missões de hoje</h2>'+g.missions.map(m=>'<section class="mission'+(m.done?' done':'')+'"><b>'+(m.done?'✓ ':'')+m.name+'</b><span>+25</span>'+bar(m.v,m.max)+'</section>').join('')
  +'<h2>Guarda-roupa</h2><div class="shop">'+WEAR.map(([id,name,lv])=>'<button data-a="wear:'+id+'" class="'+((prefs().wear||'')===id?'on':'')+(g.lv<lv?' locked':'')+'">'+gotinha(id)+'<b>'+name+'</b><small>'+(g.lv<lv?'Nível '+lv:(prefs().wear||'')===id?'Usando':'Usar')+'</small></button>').join('')+'</div>'
  +'<h2>Cores do app</h2><div class="shop">'+SKINS.map(([id,name,lv])=>'<button data-a="skin:'+id+'" class="'+((prefs().skin||'')===id?'on':'')+(g.lv<lv?' locked':'')+'"><i class="swatch '+(id||'mar')+'"></i><b>'+name+'</b><small>'+(g.lv<lv?'Nível '+lv:(prefs().skin||'')===id?'Usando':'Usar')+'</small></button>').join('')+'</div>'
- +'<p>Pontos: 1 a cada 100 ml até a meta, 10 por refeição, 30 por meta batida, 20 por dia sem fast food e 25 por missão.</p>'
+ +'<p>Pontos: 1 a cada 100 ml até a meta, 10 por refeição, 30 por meta batida, 20 por dia sem fast food e 25 por missão e 5 por hábito feito (até 5 por dia).</p>'
 }
 function levelUp(){
  if(!rows.some(r=>r.at))return
@@ -90,13 +90,53 @@ function levelUp(){
  sheet('Nível '+g.lv+'!','<div class="stage">'+gotinha(prefs().wear,'big')+'<p>'+(won.length?'Você desbloqueou: <b>'+won.join(', ')+'</b>':'A gotinha cresceu com você.')+'</p></div>')
  confetti()
 }
+/* ---------- Deslizes e hábitos ---------- */
+const slipped=r=>r.kind==='slip'
+const WHY=['Fome','Ansiedade ou estresse','Tédio','Cansaço','Evento social','Não me planejei','Vontade','Outro']
+function slip(r={}){
+ sheet(r.id?'Editar deslize':'Registrar deslize','<label>O que aconteceu?<input name="what" required pattern=".*[^ ].*" autocomplete="off" placeholder="Ex.: doce depois do almoço" value="'+esc(r.what)+'"></label><label>Por quê?<select name="why">'+WHY.map(w=>'<option '+(r.why===w?'selected':'')+'>'+w+'</option>').join('')+'</select></label><label>O que posso fazer na próxima? (opcional)<input name="plan" autocomplete="off" value="'+esc(r.plan)+'"></label><label>Data e hora<input type="datetime-local" name="at" required max="'+day+'T23:59" value="'+(r.at||stamp())+'"></label>'+(r.id?btn('del:'+r.id,'Apagar registro','link'):''),v=>put({...v,id:r.id,kind:'slip'}))
+}
+function ranking(title,list){
+ const count=new Map
+ for(const k of list)count.set(k,(count.get(k)||0)+1)
+ const top=[...count].sort((a,b)=>b[1]-a[1]).slice(0,4)
+ return '<h3>'+title+'</h3>'+top.map(([k,n])=>'<div class="rank"><span>'+esc(k)+'</span><b>'+n+'×</b>'+bar(n,top[0][1])+'</div>').join('')
+}
+function slips(){
+ const all=rows.filter(slipped), recent=all.filter(r=>r.at.slice(0,10)>=shift(day,-29))
+ const last=all.find(r=>r.at.slice(0,10)<=day), since=last?Math.round((new Date(day+'T12:00')-new Date(last.at.slice(0,10)+'T12:00'))/864e5):null
+ const period=r=>{const h=+r.at.slice(11,13);return h<5?'Madrugada':h<12?'Manhã':h<18?'Tarde':'Noite'}
+ const plans=all.filter(r=>r.plan?.trim()).slice(0,3)
+ return '<section class="counter"><b>'+(since===null?'–':since)+'</b><div><strong>'+(since===1?'dia':'dias')+' desde o último deslize</strong><small>'+(since===null?'Nenhum deslize registrado.':'Registrar é o que mostra o padrão.')+'</small></div></section>'
+ +btn('slip',icon('plus')+'Registrar deslize','primary wide')
+ +(recent.length?'<section><h2>Seu padrão em 30 dias</h2>'+ranking('Por quê',recent.map(r=>r.why))+ranking('Quando',recent.map(period))+'</section>':'')
+ +(plans.length?'<section><h2>Seus combinados</h2>'+plans.map(r=>'<p class="plan">'+esc(r.plan)+'<small>depois de: '+esc(r.what)+'</small></p>').join('')+'</section>':'')
+ +(all.length?'<h2>Últimos deslizes</h2>'+all.slice(0,8).map(r=>btn('edit:'+r.id,icon('x')+'<span>'+esc(r.what)+'<small>'+br(r.at).slice(0,5)+' · '+esc(r.why)+'</small></span>'+icon('chevron-right'),'row')).join(''):'')
+ +'<h2>Fast food</h2>'
+}
+const habits=()=>rows.filter(r=>r.kind==='habit').sort((a,b)=>String(a.since).localeCompare(String(b.since)))
+const checkId=(h,d)=>'c-'+h+'-'+d
+const did=(h,d)=>rows.some(r=>r.id===checkId(h,d))
+function habitStreak(h){let d=did(h,day)?day:shift(day,-1),n=0;while(did(h,d)){n++;d=shift(d,-1)}return n}
+function habitChips(){
+ const list=habits()
+ if(!list.length)return btn('habit',icon('plus')+'Criar um hábito para acompanhar','link')
+ return '<h2>Hábitos de '+dayName(sel)+'</h2><div class="chips">'+list.map(h=>btn('check:'+h.id,(did(h.id,sel)?'✓ ':'')+esc(h.name),did(h.id,sel)?'on':'')).join('')+'</div>'
+}
+function habitBoard(){
+ const week=[...Array(7)].map((_,i)=>shift(day,i-6))
+ return '<section><h2>Meus hábitos</h2>'+habits().map(h=>{const n=habitStreak(h.id);return '<div class="habit"><b>'+esc(h.name)+'</b><small>'+(n?n+(n===1?' dia seguido':' dias seguidos'):'Comece hoje')+'</small>'+btn('drop:'+h.id,icon('x'),'plain')+'<div class="dots">'+week.map(d=>'<button data-a="check:'+h.id+':'+d+'" class="'+(did(h.id,d)?'on':'')+'" aria-label="'+esc(h.name)+' em '+br(d)+'" aria-pressed="'+did(h.id,d)+'">'+d.slice(8)+'</button>').join('')+'</div></div>'}).join('')+btn('habit',icon('plus')+'Novo hábito','row')+'</section>'
+}
+function habit(){
+ sheet('Novo hábito','<label>Qual hábito?<input name="name" required maxlength="40" pattern=".*[^ ].*" list="ideas" autocomplete="off"></label><datalist id="ideas">'+['Treinar','Dormir antes das 23h','Comer fruta','Caminhar','Ler 10 páginas','Sem doce'].map(x=>'<option value="'+x+'">').join('')+'</datalist>',v=>put({kind:'habit',name:v.name.trim(),at:'',since:now()}))
+}
 function hydration(){
  const all=onDay(sel).filter(liquid), list=all.filter(water), others=new Map, total=sum(list,'ml'), goal=+prefs().goal, pct=goal?Math.round(total/goal*100):0, n=streak(goal)
  for(const r of all)if(!water(r))others.set(r.drink,(others.get(r.drink)||0)+r.ml)
  const fill=Math.min(100,goal?pct:Math.round(total/20))
  const line=!goal?'Defina uma meta para encher a garrafa.':total>=goal?'Meta batida. Mandou bem!':'Faltam '+(goal-total).toLocaleString('pt-BR')+' ml'+(sel===day?' hoje.':'.')
  return buddy()+dayNav()+weekStrip()+'<section class="hero"><div><div class="amount">'+total.toLocaleString('pt-BR')+'<small> ml</small></div><p>'+line+'</p>'+btn('goal',icon('target')+(goal?pct+'% de '+goal+' ml':'Definir meta'),'chip')+(n>1?'<p class="fire">'+n+' dias seguidos na meta</p>':'')+'</div><div class="bottle" aria-hidden="true"><div class="liquid" style="height:'+level+'%" data-to="'+fill+'">'+gotinha()+'</div></div></section>'
- +'<div class="quick">'+cups().map(v=>btn('water:'+v,icon('glass-water')+'+'+v+' ml')).join('')+btn('drink',icon('sliders-horizontal')+'Outro')+'</div>'+'<div class="tools">'+btn('cups','Mudar tamanhos dos copos','link')+btn('remind','Criar lembretes','link')+'</div>'+(others.size?'<h2>Outras bebidas</h2><div class="favs">'+[...others].map(([d,ml])=>'<span>'+esc(d)+' · '+ml+' ml</span>').join('')+'</div><small>Não contam na meta de água.</small>':'')+'<h2>Goles de '+dayName(sel)+'</h2>'+historyList(all)
+ +habitChips()+'<div class="quick">'+cups().map(v=>btn('water:'+v,icon('glass-water')+'+'+v+' ml')).join('')+btn('drink',icon('sliders-horizontal')+'Outro')+'</div>'+'<div class="tools">'+btn('cups','Mudar tamanhos dos copos','link')+btn('remind','Criar lembretes','link')+'</div>'+(others.size?'<h2>Outras bebidas</h2><div class="favs">'+[...others].map(([d,ml])=>'<span>'+esc(d)+' · '+ml+' ml</span>').join('')+'</div><small>Não contam na meta de água.</small>':'')+'<h2>Goles de '+dayName(sel)+'</h2>'+historyList(all)
 }
 function historyList(list){
  return list.map(r=>btn('edit:'+r.id,(r.photo?'<img class="thumb" data-photo="'+esc(r.photo)+'" alt="">':icon(water(r)?'droplet':r.kind==='drink'?'glass-water':r.fast?'hamburger':'utensils'))+'<span>'+esc(water(r)?r.ml+' ml':r.kind==='drink'?r.drink+' · '+r.ml+' ml':r.name)+'<small>'+r.at.slice(11,16)+esc(liquid(r)?'':' · '+r.type+(r.place?' · '+r.place:''))+'</small></span>'+icon('chevron-right'),'row')).join('')||'<aside>'+icon('plus')+'<span>Sem registros até agora</span></aside>'
@@ -203,13 +243,13 @@ function download(name,type,text){
 }
 function weekData(back){
  const days=[...Array(7)].map((_,i)=>shift(day,-i-back)), list=days.flatMap(onDay), wet=days.map(waterOn).filter(Boolean), goal=+prefs().goal
- return {avg:wet.length?Math.round(wet.reduce((a,b)=>a+b,0)/wet.length):0,hits:goal?days.filter(d=>waterOn(d)>=goal).length:0,fast:list.filter(r=>r.fast).length,cost:sum(list.filter(r=>r.fast),'cost'),soda:sum(list.filter(r=>r.drink==='Refrigerante'),'ml')}
+ return {avg:wet.length?Math.round(wet.reduce((a,b)=>a+b,0)/wet.length):0,hits:goal?days.filter(d=>waterOn(d)>=goal).length:0,fast:list.filter(r=>r.fast).length,cost:sum(list.filter(r=>r.fast),'cost'),soda:sum(list.filter(r=>r.drink==='Refrigerante'),'ml'),slips:list.filter(slipped).length,habits:list.filter(r=>r.kind==='check').length}
 }
 function weekly(){
  const a=weekData(0),b=weekData(7)
  const line=(label,now,before,fmt,more)=>{const d=now-before;return '<li><span>'+label+'</span><b>'+fmt(now)+'</b><small class="'+(d?(d>0)===more?'up':'down':'')+'">'+(d?(d>0?'+':'−')+fmt(Math.abs(d)):'igual')+'</small></li>'}
  const n=v=>String(v), ml=v=>v+' ml'
- return '<section><h2>Últimos 7 dias</h2><ul class="week-sum">'+line('Média de água',a.avg,b.avg,ml,true)+line('Dias na meta',a.hits,b.hits,n,true)+line('Fast food',a.fast,b.fast,n,false)+line('Gasto com fast food',a.cost,b.cost,money,false)+line('Refrigerante',a.soda,b.soda,ml,false)+'</ul><small>A coluna da direita compara com os 7 dias anteriores.</small>'+btn('share','Compartilhar resumo','link')+'</section>'
+ return '<section><h2>Últimos 7 dias</h2><ul class="week-sum">'+line('Média de água',a.avg,b.avg,ml,true)+line('Dias na meta',a.hits,b.hits,n,true)+line('Deslizes registrados',a.slips,b.slips,n,false)+line('Hábitos feitos',a.habits,b.habits,n,true)+line('Fast food',a.fast,b.fast,n,false)+line('Gasto com fast food',a.cost,b.cost,money,false)+line('Refrigerante',a.soda,b.soda,ml,false)+'</ul><small>A coluna da direita compara com os 7 dias anteriores.</small>'+btn('share','Compartilhar resumo','link')+'</section>'
 }
 async function share(){
  const a=weekData(0), text='Minha semana no Gota: média de '+a.avg+' ml de água, '+a.hits+' dias na meta e '+a.fast+' fast food.'
@@ -230,11 +270,11 @@ function dashboard(){
  const values=days.map(fn),max=Math.max(1,...values)
  return '<section class="chart"><h2>'+icon(name==='Refeições'?'utensils':name==='Fast food'?'hamburger':'droplet')+name+'</h2><small>Total '+sum(values.map(x=>({x})),'x')+' · até hoje</small><div class="bars">'+values.map((v,i)=>'<div><small>'+v+'</small><em style="height:'+85*v/max+'px"></em><small>'+ (month?i+1:['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][i])+'</small></div>').join('')+'</div></section>'
  }
- return weekly()+awards()+'<section><h2>Água no mês</h2>'+calendar(0,d=>{const p=Math.min(1,waterOn(d)/(+prefs().goal||2000));return [p>=1?'full':'',p&&p<1?'background:rgba(34,138,249,'+(.12+p*.4).toFixed(2)+')':'']})+'<small>Quanto mais azul, mais água. Toque num dia para abrir.</small></section>'+'<section class="sea"><b>Hoje</b><h2>'+sum(t,'ml')+' ml · '+t.filter(meal).length+(t.filter(meal).length===1?' refeição':' refeições')+'</h2>'+t.filter(r=>r.fast).length+' fast food · '+money(sum(t,'cost'))+'</section><div class="switch">'+btn('week','Semana',month?'':'active')+btn('month','Mês',month?'active':'')+'</div>'+chart('Água (ml)',d=>sum(d,'ml'))+chart('Refeições',d=>d.filter(meal).length)+chart('Fast food',d=>d.filter(r=>r.fast).length)+btn('export','Baixar meus registros (planilha)','row')
+ return habitBoard()+weekly()+awards()+'<section><h2>Água no mês</h2>'+calendar(0,d=>{const p=Math.min(1,waterOn(d)/(+prefs().goal||2000));return [p>=1?'full':'',p&&p<1?'background:rgba(34,138,249,'+(.12+p*.4).toFixed(2)+')':'']})+'<small>Quanto mais azul, mais água. Toque num dia para abrir.</small></section>'+'<section class="sea"><b>Hoje</b><h2>'+sum(t.filter(water),'ml')+' ml · '+t.filter(meal).length+(t.filter(meal).length===1?' refeição':' refeições')+'</h2>'+t.filter(r=>r.fast).length+' fast food · '+money(sum(t,'cost'))+'</section><div class="switch">'+btn('week','Semana',month?'':'active')+btn('month','Mês',month?'active':'')+'</div>'+chart('Água (ml)',d=>sum(d.filter(water),'ml'))+chart('Refeições',d=>d.filter(meal).length)+chart('Fast food',d=>d.filter(r=>r.fast).length)+btn('export','Baixar meus registros (planilha)','row')
 }
 function exportCsv(){
  const cell=v=>{let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replaceAll('"','""')+'"'}
- const lines=[['Data','Hora','Tipo','Água (ml)','Refeição','O que comeu','Fast food','Lugar','Valor (R$)','Observação'],...rows.filter(r=>liquid(r)||meal(r)).map(r=>[br(r.at),r.at.slice(11,16),water(r)?'Água':r.kind==='drink'?r.drink:'Refeição',r.ml,r.type,r.name,r.fast?'Sim':'',r.place,String(r.cost??'').replace('.',','),r.note])]
+ const lines=[['Data','Hora','Tipo','Água (ml)','Refeição','O que comeu','Fast food','Lugar','Valor (R$)','Observação'],...rows.filter(r=>liquid(r)||meal(r)||slipped(r)).map(r=>[br(r.at),r.at.slice(11,16),water(r)?'Água':r.kind==='drink'?r.drink:slipped(r)?'Deslize':'Refeição',r.ml,r.type,r.name||r.what,r.fast?'Sim':'',r.place,String(r.cost??'').replace('.',','),r.note||[r.why,r.plan].filter(Boolean).join(' · ')])]
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
  a.download='gota-'+day+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
@@ -277,10 +317,10 @@ main.addEventListener('touchend',e=>{
 function draw(){
  if(sel===day)sel=date()
  day=date()
- $('h1').textContent=['Água','Alimentação','Fast food','Painel','Gotinha'][page]
+ $('h1').textContent=['Água','Alimentação','Dieta','Evolução','Gotinha'][page]
  $('#date').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})
- document.body.classList.remove('login');document.body.dataset.page=page;document.body.dataset.skin=prefs().skin||'';main.innerHTML=[hydration,meals,()=>fastSummary()+stats(false)+stats(true)+btn('limit','Ajustar limite semanal','row')+'<p>Contamos dias com refeições registradas e somamos apenas valores informados.</p>',dashboard,pet][page]()
- $('nav').innerHTML=['Água','Refeições','','Fast food','Painel'].map((t,i)=>btn(t?'page:'+(i>2?i-1:i):'add',icon(['droplet','utensils','plus','hamburger','chart-column'][i])+t,t?(i===(page>=2?page+1:page)?'active':''):'add')).join('')
+ document.body.classList.remove('login');document.body.dataset.page=page;document.body.dataset.skin=prefs().skin||'';main.innerHTML=[hydration,meals,()=>slips()+fastSummary()+stats(false)+stats(true)+btn('limit','Ajustar limite semanal','row')+'<p>Contamos dias com refeições registradas e somamos apenas valores informados.</p>',dashboard,pet][page]()
+ $('nav').innerHTML=['Água','Refeições','','Dieta','Evolução'].map((t,i)=>btn(t?'page:'+(i>2?i-1:i):'add',icon(['droplet','utensils','plus','hamburger','chart-column'][i])+t,t?(i===(page>=2?page+1:page)?'active':''):'add')).join('')
  const tank=$('.liquid')
  if(tank){level=+tank.dataset.to;requestAnimationFrame(()=>requestAnimationFrame(()=>tank.style.height=level+'%'))}
  countUp()
@@ -303,7 +343,7 @@ document.addEventListener('click',e=>{
  case 'page':{const dir=+id>=page?1:-1;page=+id;sel=day;shown=0;draw();scrollTo(0,0);enter(dir);break}
  case 'theme':localStorage.theme=document.body.dataset.theme=document.body.dataset.theme==='dark'?'light':'dark';break
  case 'close':modal.close();break
- case 'add':sheet('Adicionar',btn('drink',icon('droplet')+' Água','row')+btn('food',icon('utensils')+' Refeição','row'));break
+ case 'add':sheet('Adicionar',btn('drink',icon('droplet')+' Água','row')+btn('food',icon('utensils')+' Refeição','row')+btn('slip',icon('x')+' Deslize na dieta','row')+btn('habit',icon('star')+' Novo hábito','row'));break
  case 'goal':sheet('Meta diária',number('goal','Água em ml',prefs().goal,false),v=>put({...prefs(),...v}));break
  case 'limit':sheet('Limite semanal',number('limit','Visitas por semana (vazio desativa)',prefs().limit,false),v=>put({...prefs(),...v}));break
  case 'water':{const w={kind:'water',ml:+id,at:stamp()},goal=+prefs().goal,before=waterOn(sel);await put(w);splash()
@@ -321,7 +361,11 @@ document.addEventListener('click',e=>{
  case 'drink':drink();break
  case 'food':food();break
  case 'repeat':{const c={...r,id:null,at:stamp(),fav:false,photo:null};await put(c);toast(r.name+' registrado',()=>put(c,true));break}
- case 'edit':liquid(r)?drink(r):food(r);break
+ case 'edit':slipped(r)?slip(r):liquid(r)?drink(r):food(r);break
+ case 'slip':slip();break
+ case 'habit':habit();break
+ case 'check':{const d=b.dataset.a.split(':')[2]||sel,c=rows.find(x=>x.id===checkId(id,d));await put(c||{id:checkId(id,d),kind:'check',habit:id,at:d+'T12:00'},!!c);break}
+ case 'drop':if(confirm('Remover o hábito "'+r.name+'"?'))await put(r,true);break
  case 'remind':reminders();break
  case 'share':await share();break
  case 'del':if(confirm('Apagar este registro?')){await put(r,true);if(r.photo)await erase(r.photo)}break
