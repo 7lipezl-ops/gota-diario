@@ -55,3 +55,11 @@ nav button{border-radius:18px;gap:5px;font-weight:600}
 @media(min-width:680px){main{margin-top:26px}.water{padding:24px 30px}.art{right:10%;width:116px}.quick button{flex-direction:row;font-size:16px}nav{bottom:14px;border-radius:28px;padding:10px}.add{margin:0 15px}}
 @media(prefers-reduced-motion:no-preference){main{animation:appear .22s ease-out}@keyframes appear{from{opacity:.5;transform:translateY(5px)}}}
 
+
+/* Dias, resumos e avisos */
+.days{display:flex;align-items:center;gap:8px;margin-bottom:12px}.days label{flex:1;position:relative;margin:0;text-align:center;font-size:16px;font-weight:700;background:var(--card);border-radius:15px;min-height:44px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px var(--line)}
+.days input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}.days button{font-size:24px;width:48px}.days .off{opacity:.3}
+.facts{display:flex;gap:12px;margin-bottom:16px}.facts section{flex:1;min-width:0;margin:0;padding:16px;display:block}.facts b{display:block;font-size:24px;letter-spacing:-.5px}
+.when{margin:14px 0 4px;font-weight:600}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));width:max-content;max-width:92%;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--card);padding:10px 16px;border-radius:14px;font-size:14px;font-weight:600;z-index:10}
+.toast button{background:none;color:inherit;text-decoration:underline;min-height:36px}
